@@ -40,6 +40,7 @@ class PostgreSQL():
             ))
 
             tar.add(os.path.basename(os.path.normpath(db_filename)))
+            os.remove(db_filename)
 
         tar.close()
 

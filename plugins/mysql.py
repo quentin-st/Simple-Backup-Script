@@ -66,9 +66,12 @@ class MySQL:
 
             if return_code is None or return_code > 0:
                 print('   Got non-zero return code: {code}'.format(code=(return_code if return_code is not None else 'None')))
+                if os.path.exists(db_filename):
+                    os.remove(db_filename)
                 continue
 
             tar.add(os.path.basename(os.path.normpath(db_filename)))
+            os.remove(db_filename)
             successful_dumps = successful_dumps+1
 
         tar.close()
