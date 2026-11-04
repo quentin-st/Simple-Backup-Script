@@ -209,6 +209,23 @@ on error, but still include the full script output.
 0 0 * * * cronic /home/user/Simple-Backup-Script/.venv/bin/python /home/user/Simple-Backup-Script/backup.py --all
 ```
 
+### Temporary directory
+The `filesystem`, `mysql` and `postgresql` plugins build their archive in a temporary directory, `/tmp` by default.
+If `/tmp` is too small for your backups (it's often a size-limited `tmpfs`), point the `TMPDIR` environment variable
+to a directory on a larger disk:
+
+```bash
+TMPDIR=/var/tmp/backups ./backup.py --all
+```
+
+In a crontab:
+
+```
+0 0 * * * TMPDIR=/var/tmp/backups cronic /home/user/Simple-Backup-Script/.venv/bin/python /home/user/Simple-Backup-Script/backup.py --all
+```
+
+The directory must exist and be writable by the user running the script, otherwise Python silently falls back to `/tmp`.
+
 ## Plugin-specific considerations
 ### PostgreSQL
 We have to be careful about authorizations. You'll have to create a `.pgpass` file in the cron user's home directory with the
