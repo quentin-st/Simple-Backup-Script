@@ -90,7 +90,7 @@ Simple-Backup-Script supports uploading files to an S3 bucket (either Amazons, o
 ## Configuration
 Copy or rename `config-sample.json` to get `config.json`.
 
-> Note: we switched from `config.py` to `config.json`. Use `backup.py --migrate` to create `config.json`.
+> Note: we switched from `config.py` to `config.json`. Use `.venv/bin/python backup.py --migrate` to create `config.json`.
 
 > The JSON examples below contain `//` comments for explanation. JSON does not allow comments: remove them in your `config.json`.
 
@@ -104,7 +104,7 @@ this feature.
 ```
 
 E-mails are sent with the system `mail` command (see [Prerequisites](#prerequisites)).
-Once done, run the `./backup.py --test-mails` command to check if it works fine.
+Once done, run the `.venv/bin/python backup.py --test-mails` command to check if it works fine.
 
 ### Sentry reporting
 Errors can be reported to Sentry:
@@ -173,7 +173,7 @@ Each backup profile will then be sent/copied to every target configured in the `
 
 > **Important note**: the `"dir"` directory must only contain backups from this instance. Any other file could be deleted during backups rotation.
 
-Once done, run the `./backup.py --test-config` command to check if everything's OK.
+Once done, run the `.venv/bin/python backup.py --test-config` command to check if everything's OK.
 
 #### Remote (SFTP)
 ```json
@@ -230,25 +230,25 @@ You can either run it in its interactive mode (default), or specify the backup p
 
 ```bash
 # Interactive mode:
-./backup.py
+.venv/bin/python backup.py
 
 # or
-./backup.py --backup my_backup
+.venv/bin/python backup.py --backup my_backup
 
 # or all:
-./backup.py --all
+.venv/bin/python backup.py --all
 ```
 
 You can also target a single target by specifying its index in the targets list:
 
 ```bash
-./backup.py --all --target 0
+.venv/bin/python backup.py --all --target 0
 ```
 
 To update the script to its latest version (runs `git pull`, so it only works in a git clone):
 
 ```bash
-./backup.py --self-update
+.venv/bin/python backup.py --self-update
 ```
 
 You can configure a daily cron using `crontab -e`: add the following line to the cron file.
@@ -265,7 +265,7 @@ If `/tmp` is too small for your backups (it's often a size-limited `tmpfs`), poi
 to a directory on a larger disk:
 
 ```bash
-TMPDIR=/var/tmp/backups ./backup.py --all
+TMPDIR=/var/tmp/backups .venv/bin/python backup.py --all
 ```
 
 In a crontab:
