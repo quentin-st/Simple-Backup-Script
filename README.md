@@ -2,7 +2,7 @@
 The purpose of this script is to offer a generic way to backup files or databases or whatever and send those backups to remote hosts.
 
 ## Prerequisites
-This script relies on the `pysftp` and `requests` modules:
+This script relies on the Python modules listed in `requirements.txt` (`pysftp`, `paramiko`, `requests` and `sentry-sdk`):
 
 ```bash
 # Create venv
@@ -15,10 +15,7 @@ source .venv/bin/activate
 .venv/bin/pip install -r requirements.txt
 ```
 
-*Optional*: if you want errors to be reported to Sentry, install its SDK:
-```bash
-.venv/bin/pip install --upgrade sentry-sdk
-```
+To receive alert e-mails, the `mail` command must also be installed (for example `sudo apt install mailutils`).
 
 ## How does it work?
 There are two customizable steps in this process:
@@ -35,21 +32,21 @@ It also contains a `clean` function to delete temporary files created during its
 Once everything is ready, let's upload the files to each remote. We can either upload backup files to remote targets, or copy them in a local directory.
 
 #### Remote (SFTP) target configuration
-**Note**: *SSH Public Key Authentication* **must** be set up or the script won't connect to your remote backup targets:
+We recommend *SSH Public Key Authentication* (password authentication is also supported, see [Remote (SFTP)](#remote-sftp) below):
 
-1. Generate SSH private (`~/.ssh/id_rsa`) & public (`~/.ssh/id_rsa.pub`) keys if not already done:
+1. Generate SSH private (`~/.ssh/id_ed25519`) & public (`~/.ssh/id_ed25519.pub`) keys if not already done:
 
     ```bash
-    ssh-keygen -t rsa
+    ssh-keygen -t ed25519
     ```
 
 2. Copy the public key on the remote server (replace `user` & `123.45.56.78`)
 
     ```bash
-    ssh-copy-id -i ~/.ssh/id_rsa.pub user@123.45.56.78
+    ssh-copy-id -i ~/.ssh/id_ed25519.pub user@123.45.56.78
     ```
 
-    If `~/.ssh/id_rsa.pub` is your default and only ssh key, you can omit the `-i` option and simply use
+    If `~/.ssh/id_ed25519.pub` is your default and only ssh key, you can omit the `-i` option and simply use
 
     ```bash
     ssh-copy-id user@123.45.56.78
@@ -61,7 +58,7 @@ Once everything is ready, let's upload the files to each remote. We can either u
     ssh user@123.45.56.78
     ```
 
-> In both remote and target modes, you have to make sure that the user has the right to write in destination directory.
+> In both remote and local modes, you have to make sure that the user has the right to write in destination directory.
 
 #### Amazon S3
 Simple-Backup-Script supports uploading files to an S3 bucket (either Amazons, or any S3-compatible provider).
@@ -95,19 +92,21 @@ Copy or rename `config-sample.json` to get `config.json`.
 
 > Note: we switched from `config.py` to `config.json`. Use `backup.py --migrate` to create `config.json`.
 
+> The JSON examples below contain `//` comments for explanation. JSON does not allow comments: remove them in your `config.json`.
+
 ### Emails
-You can receive an e-mail when a backups fails for whatsoever reason. Just customize the `alert_emails` array
+You can receive an e-mail when a backup fails for any reason. Just customize the `alert_emails` array
 with one or more email addresses. A null, empty array (`[]`) or single empty string array value (`[""]`) will disable
 this feature.
 
 ```json
-"alert_email": ["john@doe.com", "it@doe.com", "accounting@doe.com"],
+"alert_emails": ["john@doe.com", "it@doe.com", "accounting@doe.com"],
 ```
 
+E-mails are sent with the system `mail` command (see [Prerequisites](#prerequisites)).
 Once done, run the `./backup.py --test-mails` command to check if it works fine.
 
-
-## Sentry reporting
+### Sentry reporting
 Errors can be reported to Sentry:
 
 ```json
@@ -115,23 +114,28 @@ Errors can be reported to Sentry:
 ```
 
 ### Backup profiles
-You can add as many backup profiles as you wish.
+You can add as many backup profiles as you wish in the `backups` list.
 
 ```json
-"my_backup": {              // That's the backup name: no special chars nor spaces please
-    "profile": "",          // That's the name of the plugin ("mysql", "filesystem" or whatever)
+"backups": [
+    {
+        "name": "my_backup",    // That's the backup name: no special chars nor spaces please
+        "profile": "mysql",     // That's the name of the plugin ("mysql", "filesystem" or whatever)
 
-                            // The whole backup node is sent to the plugin:
-    "databases": ["myDb"],  // here are some specific keys
-}
+                                // The whole backup node is sent to the plugin:
+        "databases": ["myDb"]   // here are some specific keys
+    }
+]
 ```
 
 Check [`config-sample.json`](config-sample.json) for some examples: it contains a sample configuration for each plugin.
+See [Plugin-specific considerations](#plugin-specific-considerations) for the keys of each plugin.
 
 ### Targets
-Each backup profile will then be sent/copied to every target configured. A target can either be one of the following:
+Each backup profile will then be sent/copied to every target configured in the `targets` list. A target can either be one of the following:
 
-> Note: setting `days_to_keep` to `-1` will disable backups rotation.
+> Note: backups rotation (`days_to_keep`) is only supported by the `remote` and `s3` targets.
+> Setting `days_to_keep` to `-1` will disable backups rotation.
 
 > **Important note**: the `"dir"` directory must only contain backups from this instance. Any other file could be deleted during backups rotation.
 
@@ -145,7 +149,13 @@ Once done, run the `./backup.py --test-config` command to check if everything's 
     "port":     22,                 // Optional, default 22
     "user":     "john",
     "dir":      "/home/john/backups/",
-    "days_to_keep": 7               // You can override global DAYS_TO_KEEP for each target
+    "days_to_keep": 7,              // You can override global days_to_keep for each target
+
+    // Optional, only if you don't use SSH keys:
+    "password":      "j0hn",              // Password in clear text
+    "password_file": "/home/me/.sftp_pw", // or read it from a file (takes precedence over "password")
+
+    "disable_hostkey_checking": false     // Optional: set to true to skip host key verification (unsafe)
 }
 ```
 
@@ -154,8 +164,7 @@ Once done, run the `./backup.py --test-config` command to check if everything's 
 ```json
 {
     "type":     "local",
-    "dir":      "/home/john/backups/",
-    "days_to_keep": 7               // You can override global DAYS_TO_KEEP for each target
+    "dir":      "/home/john/backups/"
 }
 ```
 
@@ -177,7 +186,8 @@ Once done, run the `./backup.py --test-config` command to check if everything's 
 {
     "type": "s3",
     "bucket": "my-server-backups",            // Bucket name
-    "profile": "my-.aws/credentials-profile"  // Name of the profile in your .aws/credentials file (fallbacks to "default")
+    "profile": "my-.aws/credentials-profile", // Name of the profile in your .aws/credentials file (fallbacks to "default")
+    "days_to_keep": 7                         // You can override global days_to_keep for each target
 }
 ```
 
@@ -199,6 +209,12 @@ You can also target a single target by specifying its index in the targets list:
 
 ```bash
 ./backup.py --all --target 0
+```
+
+To update the script to its latest version (runs `git pull`, so it only works in a git clone):
+
+```bash
+./backup.py --self-update
 ```
 
 You can configure a daily cron using `crontab -e`: add the following line to the cron file.
@@ -227,7 +243,55 @@ In a crontab:
 The directory must exist and be writable by the user running the script, otherwise Python silently falls back to `/tmp`.
 
 ## Plugin-specific considerations
+### Filesystem
+Archives a list of directories. Each directory is archived in its own `.tar.gz` file inside the backup archive.
+
+```json
+{
+    "name": "my_filesystem_backup",
+    "profile": "filesystem",
+    "directories": [
+        "/etc/nginx",                  // A single directory
+        "/var/www/*",                  // Each sub-directory of /var/www
+        "-/var/www/not-this"           // Exclude a directory selected by a previous pattern
+    ]
+}
+```
+
+### File
+Sends a single existing file as-is (for example a backup created by another tool).
+
+```json
+{
+    "name": "my_file_backup",
+    "profile": "file",
+    "path": "/var/opt/gitlab/backups/gitlab_config_*"  // A file path. A "*" is allowed in the file name only
+}
+```
+
+If more than one file matches, only the first one found is sent.
+
+### MySQL
+```json
+{
+    "name": "my_mysql_backup",
+    "profile": "mysql",
+    "databases": ["myDb1", "mydb2"],  // Or "*" for all databases (except system databases)
+    "database_user": "backups",
+    "database_password": "p4ssw0rd"
+}
+```
+
 ### PostgreSQL
+```json
+{
+    "name": "my_postgresql_backup",
+    "profile": "postgresql",
+    "databases": ["myDb"],
+    "database_user": "backups"        // Optional, defaults to the database name
+}
+```
+
 We have to be careful about authorizations. You'll have to create a `.pgpass` file in the cron user's home directory with the
 following syntax: `hostname:port:database:username:password`, for example:
 
@@ -235,7 +299,7 @@ following syntax: `hostname:port:database:username:password`, for example:
 localhost:5432:db_name:db_user:password
 ```
 
-In doubt, you can check postgres's port with `sudo netstat -plunt |grep postgres`.
+In doubt, you can check postgres's port with `sudo ss -plunt | grep postgres`.
 
 Then, `chmod 600 /home/cron_user/.pgpass`. Running `ls -al /home/cron_user/` must look like this afterwards:
 
