@@ -10,6 +10,9 @@ import time
 import socket
 import traceback
 import json
+import shutil
+import subprocess
+import tempfile
 import plugins
 import targets
 from utils.stdio import CRESET, CBOLD, LGREEN, CDIM, LWARN
@@ -54,6 +57,7 @@ def load_config():
     config['days_to_keep'] = json_config.get('days_to_keep', config['days_to_keep'])
     config['alert_emails'] = json_config.get('alert_emails')
     config['sentry_dsn'] = json_config.get('sentry_dsn')
+    config['encryption_age_recipients'] = json_config.get('encryption_age_recipients')
     config['backups'] = json_config.get('backups', [])
     config['targets'] = json_config.get('targets', [])
 
@@ -64,10 +68,14 @@ def load_config():
 
 def send_file(backup, backup_filepath, target_profile):
     # Build destination filename
-    filename, file_extension = os.path.splitext(backup_filepath)
+    encrypted = backup_filepath.endswith('.age')
+    plain_filepath = backup_filepath[:-len('.age')] if encrypted else backup_filepath
+    filename, file_extension = os.path.splitext(plain_filepath)
     # ...explicitly handle ".tar.gz" extensions
-    if backup_filepath.endswith('.tar.gz'):
+    if plain_filepath.endswith('.tar.gz'):
         file_extension = '.tar.gz'
+    if encrypted:
+        file_extension += '.age'
 
     dest_file_name = 'backup-{hostname}-{timestamp}-{backup_name}({backup_profile}){file_extension}'.format(
         hostname=socket.gethostname(),
@@ -114,24 +122,52 @@ def do_backup(backup):
         print("Could not create backup file for \"{}\".".format(backup_profile), file=sys.stderr)
         return
 
-    # Send it to the moon (to each target)
-    backup_targets = config['targets'] if args.target == 'all' else [config['targets'][int(args.target)]]
-    for target_profile in backup_targets:
-        try:
-            send_file(backup, backup_filepath, target_profile)
-        except Exception as e:
-            # Print exception (for output in logs)
-            print(traceback.format_exc(), file=sys.stderr)
+    encrypted_dir = None
+    try:
+        file_to_send = backup_filepath
 
-            handle_error(backup, e, traceback)
+        # Encrypt it with age. Never send the plain file if encryption fails
+        recipients = config.get('encryption_age_recipients')
+        if recipients:
+            print(CBOLD+LGREEN, "Encrypting backup file", CRESET)
+            encrypted_dir = tempfile.mkdtemp()
+            file_to_send = os.path.join(encrypted_dir, os.path.basename(backup_filepath) + '.age')
+            try:
+                encrypt_file(backup_filepath, file_to_send, recipients)
+            except Exception as e:
+                print(traceback.format_exc(), file=sys.stderr)
+                handle_error(backup, e, traceback)
+                return
 
-    # Delete the file
-    if plugin.remove_artifact:
-        print(CDIM, "Deleting {}".format(backup_filepath), CRESET)
-        os.remove(backup_filepath)
-    plugin.clean()
+        # Send it to the moon (to each target)
+        backup_targets = config['targets'] if args.target == 'all' else [config['targets'][int(args.target)]]
+        for target_profile in backup_targets:
+            try:
+                send_file(backup, file_to_send, target_profile)
+            except Exception as e:
+                # Print exception (for output in logs)
+                print(traceback.format_exc(), file=sys.stderr)
 
-    return
+                handle_error(backup, e, traceback)
+    finally:
+        # Delete the files
+        if encrypted_dir is not None:
+            shutil.rmtree(encrypted_dir)
+        if plugin.remove_artifact:
+            print(CDIM, "Deleting {}".format(backup_filepath), CRESET)
+            os.remove(backup_filepath)
+        plugin.clean()
+
+
+def encrypt_file(source_filepath, dest_filepath, recipients):
+    command = ['age', '-o', dest_filepath]
+    for recipient in recipients:
+        command += ['-r', recipient]
+    command.append(source_filepath)
+
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError('age failed with code {}: {}'.format(result.returncode, result.stderr.strip()))
 
 
 def init_sentry():
@@ -250,8 +286,12 @@ try:
             print(CBOLD + LGREEN, '{} successfully parsed:'.format(config_filename), CRESET)
             print('  - Default days_to_keep: {}'.format(config['days_to_keep']))
             print('  - Alert emails: {}'.format(config['alert_emails']))
+            print('  - Encryption: age recipients: {}'.format(len(config['encryption_age_recipients'] or [])))
             print('  - {} backup profile(s)'.format(len(config['backups'])))
             print('  - {} backup target(s)'.format(len(config['targets'])))
+
+            if config['encryption_age_recipients'] and shutil.which('age') is None:
+                print(CBOLD + LWARN, 'Warning: "encryption_age_recipients" is set but the age command is not available', CRESET, file=sys.stderr)
 
             for i, target in enumerate(config['targets']):
                 if target.get('host') is None:

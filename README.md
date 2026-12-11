@@ -113,6 +113,29 @@ Errors can be reported to Sentry:
 "sentry_dsn": "https://123456789abcdef@o1237.ingest.sentry.io/1234567"
 ```
 
+### Encryption
+Backups can be encrypted with [age](https://github.com/FiloSottile/age) before they are sent to the targets.
+Install it (for example `sudo apt install age`), then add one or more recipients (age or SSH public keys, every recipient will be able to decrypt the file):
+
+```json
+"encryption_age_recipients": ["age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p", "ssh-ed25519 AAAA..."]
+```
+
+Generate a key pair with `age-keygen -o key.txt`: and keep the private key **away from target servers**: you need it to restore a backup:
+
+```bash
+# Locally:
+age-keygen -o key.txt
+# Public key: age18q74yqfekff3va4dwcgvje8q70uffs4h5nprk65affuz43edkefsj8ne3r
+
+cat key.txt
+```
+
+```bash
+# To decrypt the backup file:
+age -d -i key.txt -o backup.tar.gz backup.tar.gz.age
+```
+
 ### Backup profiles
 You can add as many backup profiles as you wish in the `backups` list.
 
