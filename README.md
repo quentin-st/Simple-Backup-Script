@@ -113,6 +113,17 @@ Errors can be reported to Sentry:
 "sentry_dsn": "https://123456789abcdef@o1237.ingest.sentry.io/1234567"
 ```
 
+### Ping monitoring
+A URL can be called (HTTP `GET`) at the end of the backup process, for example to use [Healthchecks.io](https://healthchecks.io)
+or [Uptime Kuma](https://github.com/louislam/uptime-kuma) push monitors:
+
+```json
+"ping_url": "https://hc-ping.com/your-uuid"
+```
+
+The URL is only called when all backups succeeded: configure your monitor to alert you when the ping does not come.
+A null value disables this feature.
+
 ### Encryption
 Backups can be encrypted with [age](https://github.com/FiloSottile/age) before they are sent to the targets.
 Install it (for example `sudo apt install age`), then add one or more recipients (age or SSH public keys, every recipient will be able to decrypt the file):

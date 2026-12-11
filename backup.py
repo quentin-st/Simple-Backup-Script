@@ -38,6 +38,7 @@ config_filepath = os.path.join(os.path.dirname(__file__), config_filename)
 config_filepath_old = os.path.join(os.path.dirname(__file__), config_filename_old)
 
 sentry_sdk = None
+backup_failed = False
 
 # Functions
 def load_config():
@@ -57,6 +58,7 @@ def load_config():
     config['days_to_keep'] = json_config.get('days_to_keep', config['days_to_keep'])
     config['alert_emails'] = json_config.get('alert_emails')
     config['sentry_dsn'] = json_config.get('sentry_dsn')
+    config['ping_url'] = json_config.get('ping_url')
     config['encryption_age_recipients'] = json_config.get('encryption_age_recipients')
     config['backups'] = json_config.get('backups', [])
     config['targets'] = json_config.get('targets', [])
@@ -120,6 +122,8 @@ def do_backup(backup):
     backup_filepath = plugin.create_backup_file(backup)
     if backup_filepath is None:
         print("Could not create backup file for \"{}\".".format(backup_profile), file=sys.stderr)
+        global backup_failed
+        backup_failed = True
         return
 
     encrypted_dir = None
@@ -184,7 +188,8 @@ def init_sentry():
 
 
 def handle_error(backup, exception, traceback):
-    global sentry_sdk
+    global sentry_sdk, backup_failed
+    backup_failed = True
     # sentry
     if sentry_sdk is not None:
         sentry_sdk.set_level('error')
@@ -200,6 +205,16 @@ def handle_error(backup, exception, traceback):
         for address in [a for a in email_addresses if a]:
             if address:
                 send_mail(address, message, formatted_traceback)
+
+
+def ping(url):
+    from urllib.request import urlopen
+
+    try:
+        urlopen(url, timeout=10).close()
+        print(CDIM, "Pinged {}".format(url), CRESET)
+    except Exception as error:
+        print(LWARN, "Could not ping {}: {}".format(url, error), CRESET, file=sys.stderr)
 
 
 # Inspired by http://stackoverflow.com/a/27874213/1474079
@@ -352,6 +367,10 @@ try:
                 sys.exit(1)
             else:
                 do_backup(backup)
+
+        # Ping the monitoring URL only if all backups succeeded
+        if config['ping_url'] and not backup_failed:
+            ping(config['ping_url'])
 except KeyboardInterrupt:
     print('\n^C signal caught, exiting')
     sys.exit(1)
