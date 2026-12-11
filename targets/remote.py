@@ -107,7 +107,7 @@ class Remote:
 
                 file_stat = conn.stat(fullpath)
                 if stat.S_ISREG(file_stat.st_mode):
-                    timestamp = file_stat.st_atime
+                    timestamp = file_stat.st_mtime
                     createtime = datetime.fromtimestamp(timestamp)
                     delta = now - createtime
 

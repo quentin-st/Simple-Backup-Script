@@ -79,10 +79,9 @@ def send_file(backup, backup_filepath, target_profile):
     if encrypted:
         file_extension += '.age'
 
-    dest_file_name = 'backup-{hostname}-{timestamp}-{backup_name}({backup_profile}){file_extension}'.format(
+    dest_file_name = 'backup-{hostname}-{timestamp}-{backup_name}{file_extension}'.format(
         hostname=socket.gethostname(),
-        timestamp=time.strftime("%Y%m%d-%H%M"),
-        backup_profile=backup.get('profile'),
+        timestamp=time.strftime("%Y%m%dT%H%M%S"),
         backup_name=backup.get('name'),
         file_extension=file_extension
     )
