@@ -1,4 +1,5 @@
 import os
+import stat
 from datetime import datetime
 import traceback
 
@@ -11,7 +12,7 @@ def get_main_class():
 
 class Remote:
     def copy_to_target(self, config, target, local_filepath, target_filename):
-        import pysftp
+        import paramiko
 
         user = target.get('user')
         host = target.get('host')
@@ -33,25 +34,26 @@ class Remote:
 
         # Init SFTP connection
         try:
-            cnopts = pysftp.CnOpts()
+            client = paramiko.SSHClient()
+            client.load_system_host_keys()
             if target.get('disable_hostkey_checking', False):
-                cnopts.hostkeys = None
+                client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 
-            conn = pysftp.Connection(
-                host=host,
+            client.connect(
+                hostname=host,
                 username=target.get('user'),
                 port=port,
-                password=password,
-                cnopts=cnopts
+                password=password
             )
 
-            conn._transport.set_keepalive(30)
-        except (pysftp.ConnectionException, pysftp.SSHException) as e:
-            print(CBOLD, "Unknown exception while connecting to host:", CRESET)
+            client.get_transport().set_keepalive(30)
+            conn = client.open_sftp()
+        except paramiko.AuthenticationException as e:
+            print(CBOLD, "Credentials or authentication exception while connecting to host:", CRESET)
             print(traceback.format_exc())
             return e, traceback
-        except (pysftp.CredentialException, pysftp.AuthenticationException) as e:
-            print(CBOLD, "Credentials or authentication exception while connecting to host:", CRESET)
+        except (paramiko.SSHException, OSError) as e:
+            print(CBOLD, "Unknown exception while connecting to host:", CRESET)
             print(traceback.format_exc())
             return e, traceback
 
@@ -85,6 +87,7 @@ class Remote:
         self.rotate_backups(config, target, conn)
 
         conn.close()
+        client.close()
 
     def rotate_backups(self, config, target, conn):
         backup_dir = target.get('dir')
@@ -102,13 +105,14 @@ class Remote:
             if file.startswith('backup-'):
                 fullpath = os.path.join(backup_dir, file)
 
-                if conn.isfile(fullpath):
-                    timestamp = conn.stat(fullpath).st_atime
+                file_stat = conn.stat(fullpath)
+                if stat.S_ISREG(file_stat.st_mode):
+                    timestamp = file_stat.st_atime
                     createtime = datetime.fromtimestamp(timestamp)
                     delta = now - createtime
 
                     if delta.days > days_to_keep:
                         print(CBOLD + LGREEN, "Deleting backup file {file} ({days} days old)".format(
-                            file=file, days=delta
+                            file=file, days=delta.days
                         ), CRESET)
                         conn.unlink(file)

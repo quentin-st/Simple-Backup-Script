@@ -2,7 +2,7 @@
 The purpose of this script is to offer a generic way to backup files or databases or whatever and send those backups to remote hosts.
 
 ## Prerequisites
-This script relies on the Python modules listed in `requirements.txt` (`pysftp`, `paramiko`, `requests` and `sentry-sdk`):
+This script relies on the Python modules listed in `requirements.txt` (`paramiko` and `sentry-sdk`):
 
 ```bash
 # Create venv

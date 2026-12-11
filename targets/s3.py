@@ -62,6 +62,6 @@ class S3:
 
                     if delta.days > days_to_keep:
                         print(CBOLD + LGREEN, "Deleting backup file {key} ({days} days old)".format(
-                            key=key, days=delta
+                            key=key, days=delta.days
                         ), CRESET)
                         s3_client.delete_object(Bucket=bucket, Key=key)
